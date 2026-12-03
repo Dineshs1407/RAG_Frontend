@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createChatThread,
   getKnowledgeBase,
+  getLatestTrainingRun,
   getTrainingRun,
   listChatThreads,
   listDocuments,
-  startRetrain,
+  startTrain,
   uploadDocument,
   type DocumentItem,
   type KnowledgeBase,
@@ -21,8 +22,9 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   getKnowledgeBase: vi.fn(),
   listDocuments: vi.fn(),
   uploadDocument: vi.fn(),
-  startRetrain: vi.fn(),
+  startTrain: vi.fn(),
   getTrainingRun: vi.fn(),
+  getLatestTrainingRun: vi.fn(),
   listChatThreads: vi.fn(),
   createChatThread: vi.fn(),
 }))
@@ -54,8 +56,8 @@ function run(overrides: Partial<TrainingRun> = {}): TrainingRun {
     knowledge_base_id: 'kb-1',
     status: 'pending',
     chunking_method: 'fixed',
-    chunk_size: 1000,
-    chunk_overlap: 200,
+    chunk_size: 512,
+    chunk_overlap: 50,
     vector_store: 'qdrant',
     embedding_model: 'titan',
     qdrant_collection: 'kb_1',
@@ -86,6 +88,7 @@ describe('KnowledgeBaseDetailPage', () => {
     vi.mocked(getKnowledgeBase).mockResolvedValue(kb)
     vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(listChatThreads).mockResolvedValue([])
+    vi.mocked(getLatestTrainingRun).mockResolvedValue(null)
   })
 
   it('renders folder details and the empty document state', async () => {
@@ -168,12 +171,12 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(await screen.findByText('Upload failed')).toBeInTheDocument()
   })
 
-  it('blocks retraining when overlap is not smaller than chunk size', async () => {
+  it('blocks training when overlap is not smaller than chunk size', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
     const size = screen.getByLabelText(/chunk size/i)
     await user.clear(size)
     await user.type(size, '100')
@@ -182,45 +185,75 @@ describe('KnowledgeBaseDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Start training' }))
 
     expect(screen.getByText('Chunk overlap must be less than chunk size')).toBeInTheDocument()
-    expect(startRetrain).not.toHaveBeenCalled()
+    expect(startTrain).not.toHaveBeenCalled()
   })
 
   it('starts training, then polls until it succeeds', async () => {
     const user = userEvent.setup()
-    vi.mocked(startRetrain).mockResolvedValue(run())
+    vi.mocked(startTrain).mockResolvedValue(run())
     vi.mocked(getTrainingRun).mockResolvedValue(
       run({ status: 'succeeded', chunk_count: 3, doc_count: 1 }),
     )
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
     await user.click(screen.getByRole('button', { name: 'Start training' }))
 
     expect(await screen.findByText(/Training pending/)).toBeInTheDocument()
-    expect(startRetrain).toHaveBeenCalledWith('kb-1', {
+    expect(startTrain).toHaveBeenCalledWith('kb-1', {
       chunking_method: 'fixed',
-      chunk_size: 1000,
-      chunk_overlap: 200,
+      chunk_size: 512,
+      chunk_overlap: 50,
       vector_store: 'qdrant',
     })
 
     expect(
-      await screen.findByText('Training succeeded · 3 chunks from 1 docs', undefined, {
+      await screen.findByText(/Training succeeded · 3 chunks from 1 docs/, undefined, {
         timeout: 4000,
       }),
     ).toBeInTheDocument()
     expect(listDocuments).toHaveBeenCalledTimes(2)
   })
 
+  it('disables Train after a succeeded run and hides options', async () => {
+    vi.mocked(getLatestTrainingRun).mockResolvedValue(
+      run({ status: 'succeeded', chunk_count: 3, doc_count: 1 }),
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    expect(screen.getByRole('button', { name: /^train$/i })).toBeDisabled()
+    expect(screen.queryByRole('heading', { name: 'Train knowledge base' })).not.toBeInTheDocument()
+  })
+
+  it('sends recursive chunking when selected', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startTrain).mockResolvedValue(run({ chunking_method: 'recursive' }))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    await user.selectOptions(screen.getByLabelText(/chunking technique/i), 'recursive')
+    expect(screen.getByLabelText(/chunk size \(tokens\)/i)).toHaveValue(512)
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+
+    expect(startTrain).toHaveBeenCalledWith('kb-1', {
+      chunking_method: 'recursive',
+      chunk_size: 512,
+      chunk_overlap: 50,
+      vector_store: 'qdrant',
+    })
+  })
+
   it('shows polling errors while training is running', async () => {
     const user = userEvent.setup()
-    vi.mocked(startRetrain).mockResolvedValue(run({ status: 'running' }))
+    vi.mocked(startTrain).mockResolvedValue(run({ status: 'running' }))
     vi.mocked(getTrainingRun).mockRejectedValue(new Error('poll exploded'))
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
     await user.click(screen.getByRole('button', { name: 'Start training' }))
 
     expect(
@@ -228,44 +261,42 @@ describe('KnowledgeBaseDetailPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows failed training errors and surfaces retrain request failures', async () => {
+  it('shows failed training errors and surfaces train request failures', async () => {
     const user = userEvent.setup()
-    vi.mocked(startRetrain).mockRejectedValueOnce(new Error('quota exceeded'))
+    vi.mocked(startTrain).mockRejectedValueOnce(new Error('quota exceeded'))
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
     await user.click(screen.getByRole('button', { name: 'Start training' }))
     expect(await screen.findByText('quota exceeded')).toBeInTheDocument()
 
-    vi.mocked(startRetrain).mockRejectedValueOnce('weird')
+    vi.mocked(startTrain).mockRejectedValueOnce('weird')
     await user.click(screen.getByRole('button', { name: 'Start training' }))
-    expect(await screen.findByText('Failed to start retrain')).toBeInTheDocument()
+    expect(await screen.findByText('Failed to start training')).toBeInTheDocument()
   })
 
   it('renders a failed training run with its error', async () => {
     const user = userEvent.setup()
-    vi.mocked(startRetrain).mockResolvedValue(run({ status: 'failed', error: 'Bedrock timeout' }))
+    vi.mocked(startTrain).mockResolvedValue(run({ status: 'failed', error: 'Bedrock timeout' }))
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
     await user.click(screen.getByRole('button', { name: 'Start training' }))
 
     expect(await screen.findByText('Bedrock timeout')).toBeInTheDocument()
   })
 
-  it('closes the retrain panel', async () => {
+  it('closes the train panel', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
-    await user.click(screen.getByRole('button', { name: /retrain/i }))
-    expect(screen.getByRole('heading', { name: 'Retrain knowledge base' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    expect(screen.getByRole('heading', { name: 'Train knowledge base' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /close/i }))
-    expect(
-      screen.queryByRole('heading', { name: 'Retrain knowledge base' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Train knowledge base' })).not.toBeInTheDocument()
   })
 
   it('opens the existing chat thread when one exists', async () => {
