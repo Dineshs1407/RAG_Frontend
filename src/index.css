@@ -313,7 +313,8 @@ a {
 }
 
 .field input:hover,
-.field textarea:hover {
+.field textarea:hover,
+.field select:hover {
   background: #ececed;
 }
 

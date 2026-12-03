@@ -38,7 +38,7 @@ export type DocumentItem = {
   created_at: string
 }
 
-export type ChunkingMethod = 'fixed' | 'recursive'
+export type ChunkingMethod = 'fixed' | 'recursive' | 'semantic'
 
 export type TrainingRun = {
   id: string
