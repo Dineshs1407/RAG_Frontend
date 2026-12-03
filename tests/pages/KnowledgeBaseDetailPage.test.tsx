@@ -246,6 +246,108 @@ describe('KnowledgeBaseDetailPage', () => {
     })
   })
 
+  it('sends hierarchical settings and shows their own fields', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startTrain).mockResolvedValue(run({ chunking_method: 'hierarchical' }))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    await user.selectOptions(screen.getByLabelText(/chunking technique/i), 'hierarchical')
+    expect(screen.queryByLabelText(/^chunk size/i)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/parent chunk size/i)).toHaveValue(1500)
+    expect(screen.getByLabelText(/child overlap/i)).toHaveValue(60)
+
+    const child = screen.getByLabelText(/child chunk size/i)
+    await user.clear(child)
+    await user.type(child, '250')
+    expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+
+    expect(startTrain).toHaveBeenCalledWith('kb-1', {
+      chunking_method: 'hierarchical',
+      parent_chunk_tokens: 1500,
+      child_chunk_tokens: 250,
+      child_overlap_tokens: 60,
+      vector_store: 'qdrant',
+    })
+  })
+
+  it('sends semantic settings as max words and split percentile', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startTrain).mockResolvedValue(run({ chunking_method: 'semantic' }))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    await user.selectOptions(screen.getByLabelText(/chunking technique/i), 'semantic')
+    expect(screen.getByLabelText(/max words per chunk/i)).toHaveValue(350)
+    const percentile = screen.getByLabelText(/split percentile/i)
+    expect(percentile).toHaveValue(90)
+
+    await user.clear(percentile)
+    await user.type(percentile, '101')
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+    expect(screen.getByText('Split percentile must be between 0 and 100')).toBeInTheDocument()
+    expect(startTrain).not.toHaveBeenCalled()
+
+    await user.clear(percentile)
+    await user.type(percentile, '80')
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+    expect(startTrain).toHaveBeenCalledWith('kb-1', {
+      chunking_method: 'semantic',
+      chunk_size: 350,
+      chunk_overlap: 80,
+      vector_store: 'qdrant',
+    })
+  })
+
+  it('blocks hierarchical training when the child is not smaller than the parent', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    await user.selectOptions(screen.getByLabelText(/chunking technique/i), 'hierarchical')
+    const child = screen.getByLabelText(/child chunk size/i)
+    await user.clear(child)
+    await user.type(child, '1500')
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+
+    expect(
+      screen.getByText('Child chunk size must be less than parent chunk size'),
+    ).toBeInTheDocument()
+    expect(startTrain).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Reset to defaults' }))
+    expect(screen.getByLabelText(/child chunk size/i)).toHaveValue(300)
+  })
+
+  it('shows parent and child counts for a hierarchical run', async () => {
+    vi.mocked(getLatestTrainingRun).mockResolvedValue(
+      run({
+        status: 'succeeded',
+        chunking_method: 'hierarchical',
+        chunk_size: null,
+        chunk_overlap: null,
+        parent_count: 2,
+        chunk_count: 9,
+        doc_count: 1,
+        chunking_config: {
+          method: 'hierarchical',
+          parent_tokens: 1500,
+          child_tokens: 300,
+          child_overlap_tokens: 60,
+        },
+      }),
+    )
+    renderPage()
+
+    expect(
+      await screen.findByText(/2 parent and 9 child chunks from 1 docs · hierarchical/),
+    ).toBeInTheDocument()
+  })
+
   it('shows polling errors while training is running', async () => {
     const user = userEvent.setup()
     vi.mocked(startTrain).mockResolvedValue(run({ status: 'running' }))

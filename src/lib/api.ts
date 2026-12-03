@@ -7,7 +7,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const body = await response.json()
       if (typeof body?.detail === 'string') detail = body.detail
-      else if (Array.isArray(body?.detail)) detail = body.detail.map(String).join(', ')
+      else if (Array.isArray(body?.detail)) detail = body.detail.map(detailText).join(', ')
     } catch {
       // ignore parse errors
     }
@@ -17,12 +17,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+/** FastAPI validation errors are objects like { msg: 'Value error, ...' }. */
+function detailText(item: unknown): string {
+  if (typeof item === 'object' && item && 'msg' in item) {
+    return String((item as { msg: unknown }).msg).replace(/^Value error, /, '')
+  }
+  return String(item)
+}
+
 export type KnowledgeBase = {
   id: string
   name: string
   description: string
   s3_prefix: string
   tab_color: string
+  active_training_run_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -38,20 +47,40 @@ export type DocumentItem = {
   created_at: string
 }
 
-export type ChunkingMethod = 'fixed' | 'recursive' | 'semantic'
+export type ChunkingMethod = 'fixed' | 'recursive' | 'semantic' | 'hierarchical'
+
+/**
+ * The settings a run used, as recorded by the backend. Sizes are in tokens,
+ * except semantic chunking, which caps chunks in words.
+ */
+export type ChunkingConfig = {
+  method: ChunkingMethod
+  unit?: 'tokens' | 'words'
+  chunk_size?: number
+  chunk_overlap?: number
+  parent_tokens?: number
+  child_tokens?: number
+  child_overlap_tokens?: number
+  max_words?: number
+  percentile?: number
+}
 
 export type TrainingRun = {
   id: string
   knowledge_base_id: string
   status: 'pending' | 'running' | 'succeeded' | 'failed'
   chunking_method: ChunkingMethod
-  chunk_size: number
-  chunk_overlap: number
+  // Fixed, recursive and semantic runs only (semantic: max words / split
+  // percentile); hierarchical settings are in chunking_config.
+  chunk_size: number | null
+  chunk_overlap: number | null
+  chunking_config?: ChunkingConfig | null
   vector_store: 'qdrant'
   embedding_model: string
   qdrant_collection: string
   doc_count: number
   chunk_count: number
+  parent_count?: number
   error: string | null
   started_at: string | null
   finished_at: string | null
@@ -78,6 +107,30 @@ export type SourceChunk = {
   score?: number | null
   text?: string | null
   snippet?: string | null
+  /** Last page the chunk covers; hierarchical chunks may span pages. */
+  page_end?: number | null
+  /** Heading path of the section the chunk starts in. */
+  section?: string | null
+  /** 'leaf' (fixed/recursive chunk) or 'parent' (hierarchical: the context sent to the model). */
+  level?: 'leaf' | 'parent' | 'child' | null
+  chunking_method?: ChunkingMethod | null
+  char_start?: number | null
+  char_end?: number | null
+  token_count?: number | null
+  /** Hierarchical only: the child chunks that matched the question inside this parent. */
+  matched_children?: MatchedChild[] | null
+}
+
+export type MatchedChild = {
+  chunk_id: string
+  chunk_index: number
+  page: number | null
+  page_end?: number | null
+  score: number
+  text: string
+  char_start: number
+  char_end: number
+  token_count: number
 }
 
 export type ChatMessageMetrics = {
@@ -147,15 +200,22 @@ export async function uploadDocument(knowledgeBaseId: string, file: File) {
   })
 }
 
-export function startTrain(
-  knowledgeBaseId: string,
-  input: {
-    chunking_method: ChunkingMethod
-    chunk_size: number
-    chunk_overlap: number
-    vector_store: 'qdrant'
-  },
-) {
+export type TrainInput =
+  | {
+      chunking_method: 'fixed' | 'recursive' | 'semantic'
+      chunk_size: number
+      chunk_overlap: number
+      vector_store: 'qdrant'
+    }
+  | {
+      chunking_method: 'hierarchical'
+      parent_chunk_tokens: number
+      child_chunk_tokens: number
+      child_overlap_tokens: number
+      vector_store: 'qdrant'
+    }
+
+export function startTrain(knowledgeBaseId: string, input: TrainInput) {
   return request<TrainingRun>(`/knowledge-bases/${knowledgeBaseId}/retrain`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -177,7 +237,7 @@ export async function getLatestTrainingRun(knowledgeBaseId: string) {
     try {
       const body = await response.json()
       if (typeof body?.detail === 'string') detail = body.detail
-      else if (Array.isArray(body?.detail)) detail = body.detail.map(String).join(', ')
+      else if (Array.isArray(body?.detail)) detail = body.detail.map(detailText).join(', ')
     } catch {
       // ignore parse errors
     }

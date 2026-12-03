@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, ChevronRight, Plus, Send, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -15,16 +15,54 @@ import {
   type SourceChunk,
 } from '../lib/api'
 
+function pageRange(source: { page?: number | null; page_end?: number | null }): string | null {
+  if (source.page == null) return null
+  if (source.page_end != null && source.page_end !== source.page) {
+    return `pp. ${source.page}–${source.page_end}`
+  }
+  return `p. ${source.page}`
+}
+
 function sourceLabel(source: SourceChunk): string {
   const filename = source.filename ?? 'document'
-  if (source.page != null) return `${filename} · p. ${source.page}`
-  return filename
+  const pages = pageRange(source)
+  return pages ? `${filename} · ${pages}` : filename
+}
+
+/** Parent text with the matched child ranges marked. Parent and child offsets share one origin. */
+function HighlightedParent({ source }: { source: SourceChunk }) {
+  const text = source.text ?? ''
+  const base = source.char_start ?? 0
+  const ranges = (source.matched_children ?? [])
+    .map((child) => [child.char_start - base, child.char_end - base] as const)
+    .filter(([start, end]) => start >= 0 && end <= text.length && start < end)
+    .sort((a, b) => a[0] - b[0])
+
+  // Merge overlapping child ranges (children overlap by design).
+  const merged: [number, number][] = []
+  for (const [start, end] of ranges) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+
+  const parts: ReactNode[] = []
+  let cursor = 0
+  merged.forEach(([start, end], i) => {
+    if (start > cursor) parts.push(text.slice(cursor, start))
+    parts.push(<mark key={i}>{text.slice(start, end)}</mark>)
+    cursor = end
+  })
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return <pre className="source-chunk-text">{parts.length ? parts : 'No chunk text'}</pre>
 }
 
 function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
   const [open, setOpen] = useState(false)
   const score =
     source.score != null && Number.isFinite(source.score) ? source.score.toFixed(3) : null
+  const children = source.matched_children ?? []
+  const isParent = source.level === 'parent'
 
   return (
     <div className={`source-card${open ? ' is-open' : ''}`}>
@@ -39,12 +77,40 @@ function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
           {sourceLabel(source)}
           {score ? ` · ${score}` : ''}
         </span>
+        {isParent && (
+          <span className="source-card-badge">
+            parent · {children.length} matched {children.length === 1 ? 'child' : 'children'}
+          </span>
+        )}
       </button>
       {open && (
         <div className="source-card-body">
-          <pre className="source-chunk-text">
-            {source.text || source.snippet || 'No chunk text'}
-          </pre>
+          {isParent ? (
+            <>
+              <p className="source-section-label">
+                Parent chunk sent to the model
+                {source.token_count != null ? ` · ${source.token_count} tokens` : ''}
+                {' · '}matched text highlighted
+              </p>
+              <HighlightedParent source={source} />
+              <p className="source-section-label">Matched child chunks</p>
+              <ul className="matched-children">
+                {children.map((child) => (
+                  <li key={child.chunk_id}>
+                    <span className="matched-child-meta">
+                      child #{child.chunk_index} · {pageRange(child) ?? 'no page'} · score{' '}
+                      {child.score.toFixed(3)} · {child.token_count} tokens
+                    </span>
+                    <span className="matched-child-text">{child.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <pre className="source-chunk-text">
+              {source.text || source.snippet || 'No chunk text'}
+            </pre>
+          )}
           <dl className="source-meta">
             {source.chunk_id && (
               <>
@@ -65,7 +131,19 @@ function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
               </>
             )}
             <dt>Page</dt>
-            <dd>{source.page != null ? source.page : '—'}</dd>
+            <dd>
+              {source.page == null
+                ? '—'
+                : source.page_end != null && source.page_end !== source.page
+                  ? `${source.page}–${source.page_end}`
+                  : source.page}
+            </dd>
+            {source.section && (
+              <>
+                <dt>Section</dt>
+                <dd>{source.section}</dd>
+              </>
+            )}
             {source.chunk_index != null && (
               <>
                 <dt>Chunk index</dt>
@@ -76,6 +154,12 @@ function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
               <>
                 <dt>Type</dt>
                 <dd>{source.source_type}</dd>
+              </>
+            )}
+            {source.chunking_method && (
+              <>
+                <dt>Chunking</dt>
+                <dd>{source.chunking_method}</dd>
               </>
             )}
             {score && (

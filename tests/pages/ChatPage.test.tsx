@@ -132,6 +132,57 @@ describe('ChatPage', () => {
     expect(screen.getByText('0.912')).toBeInTheDocument()
   })
 
+  it('shows a hierarchical parent with its matched children highlighted', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listChatMessages).mockResolvedValue([
+      userMessage,
+      {
+        ...assistantMessage,
+        metrics: {
+          ...assistantMessage.metrics!,
+          sources: [
+            {
+              chunk_id: 'p1',
+              filename: 'a.pdf',
+              page: 3,
+              page_end: 4,
+              section: '2 Refunds',
+              level: 'parent',
+              chunking_method: 'hierarchical',
+              score: 0.8,
+              text: 'Refunds are issued within thirty days.',
+              char_start: 100,
+              char_end: 138,
+              token_count: 8,
+              matched_children: [
+                {
+                  chunk_id: 'c7',
+                  chunk_index: 7,
+                  page: 4,
+                  page_end: 4,
+                  score: 0.8,
+                  text: 'thirty days',
+                  char_start: 126,
+                  char_end: 137,
+                  token_count: 2,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+    renderPage()
+    await screen.findByText('Hello there')
+
+    expect(screen.getByText('parent · 1 matched child')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /a\.pdf · pp\. 3–4/ }))
+    expect(screen.getByText('thirty days', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.getByText(/child #7 · p\. 4 · score 0\.800 · 2 tokens/)).toBeInTheDocument()
+    expect(screen.getByText('2 Refunds')).toBeInTheDocument()
+    expect(screen.getByText('3–4')).toBeInTheDocument()
+  })
+
   it('shows the empty conversation state', async () => {
     vi.mocked(listChatMessages).mockResolvedValue([])
     renderPage()
