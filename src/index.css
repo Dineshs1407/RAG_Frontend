@@ -53,6 +53,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -305,6 +306,17 @@ a {
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 36px;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.btn-reset {
+  justify-self: start;
 }
 
 .field textarea {
@@ -1001,6 +1013,64 @@ a {
 .source-card-body {
   padding: 0 12px 12px;
   border-top: 1px solid var(--hairline);
+}
+
+.source-card-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.source-section-label {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.source-chunk-text mark {
+  background: #fde68a;
+  color: var(--text);
+  border-radius: 2px;
+}
+
+.matched-children {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 0;
+}
+
+.matched-children li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.matched-child-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.matched-child-text {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
 }
 
 .source-chunk-text {

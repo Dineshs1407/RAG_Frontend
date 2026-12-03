@@ -16,10 +16,49 @@ import {
   type KnowledgeBase,
   type TrainingRun,
 } from '../lib/api'
+import {
+  CHUNKING_METHODS,
+  DEFAULT_CHUNKING_FORM,
+  LIMITS,
+  approxChars,
+  describeRun,
+  isDefaultForm,
+  resetForm,
+  toTrainInput,
+  validateChunkingForm,
+  type ChunkingForm,
+} from '../lib/chunking'
 
-const FIXED_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
-const RECURSIVE_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
-const SEMANTIC_DEFAULTS = { chunkSize: 350, chunkOverlap: 90 }
+function NumberField({
+  id,
+  label,
+  value,
+  limit,
+  hint,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: number
+  limit: { min: number; max: number }
+  hint: string
+  onChange: (value: number) => void
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="number"
+        min={limit.min}
+        max={limit.max}
+        value={Number.isNaN(value) ? '' : value}
+        onChange={(event) => onChange(event.target.valueAsNumber)}
+      />
+      <span className="field-hint">{hint}</span>
+    </div>
+  )
+}
 
 export function KnowledgeBaseDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -34,16 +73,13 @@ export function KnowledgeBaseDetailPage() {
   const [isStartingChat, setIsStartingChat] = useState(false)
 
   const [isTrainOpen, setIsTrainOpen] = useState(false)
-  const [chunkingMethod, setChunkingMethod] = useState<ChunkingMethod>('fixed')
-  const [chunkSize, setChunkSize] = useState(FIXED_DEFAULTS.chunkSize)
-  const [chunkOverlap, setChunkOverlap] = useState(FIXED_DEFAULTS.chunkOverlap)
+  const [form, setForm] = useState<ChunkingForm>(DEFAULT_CHUNKING_FORM)
   const [trainingRun, setTrainingRun] = useState<TrainingRun | null>(null)
   const [isTraining, setIsTraining] = useState(false)
 
   const hasSucceededTraining = trainingRun?.status === 'succeeded'
   const isTrainingInFlight = trainingRun?.status === 'pending' || trainingRun?.status === 'running'
   const canTrain = !hasSucceededTraining && !isTrainingInFlight
-  const sizeUnit = 'tokens'
 
   useEffect(() => {
     if (!id) return
@@ -97,16 +133,9 @@ export function KnowledgeBaseDetailPage() {
     return () => window.clearInterval(timer)
   }, [trainingRun, id])
 
-  function handleChunkingMethodChange(method: ChunkingMethod) {
-    setChunkingMethod(method)
-    const defaults =
-      method === 'recursive'
-        ? RECURSIVE_DEFAULTS
-        : method === 'semantic'
-          ? SEMANTIC_DEFAULTS
-          : FIXED_DEFAULTS
-    setChunkSize(defaults.chunkSize)
-    setChunkOverlap(defaults.chunkOverlap)
+  function updateForm(patch: Partial<ChunkingForm>) {
+    setForm((current) => ({ ...current, ...patch }))
+    if (error) setError('')
   }
 
   async function handleUpload(files: FileList | null) {
@@ -128,23 +157,15 @@ export function KnowledgeBaseDetailPage() {
 
   async function handleTrain() {
     if (!id) return
-    if (chunkingMethod !== 'semantic' && chunkOverlap >= chunkSize) {
-      setError('Chunk overlap must be less than chunk size')
-      return
-    }
-    if (chunkingMethod === 'semantic' && (chunkOverlap < 0 || chunkOverlap > 100)) {
-      setError('Split percentile must be between 0 and 100')
+    const invalid = validateChunkingForm(form)
+    if (invalid) {
+      setError(invalid)
       return
     }
     setIsTraining(true)
     setError('')
     try {
-      const run = await startTrain(id, {
-        chunking_method: chunkingMethod,
-        chunk_size: chunkSize,
-        chunk_overlap: chunkOverlap,
-        vector_store: 'qdrant',
-      })
+      const run = await startTrain(id, toTrainInput(form))
       setTrainingRun(run)
       setIsTrainOpen(false)
     } catch (err) {
@@ -272,9 +293,7 @@ export function KnowledgeBaseDetailPage() {
         <div className="status-banner">
           <span>
             Training {trainingRun.status}
-            {trainingRun.status === 'succeeded'
-              ? ` · ${trainingRun.chunk_count} chunks from ${trainingRun.doc_count} docs · ${trainingRun.chunking_method} (${trainingRun.chunk_size}/${trainingRun.chunk_overlap})`
-              : ''}
+            {trainingRun.status === 'succeeded' ? ` · ${describeRun(trainingRun)}` : ''}
           </span>
           {trainingRun.error && <span className="field-error">{trainingRun.error}</span>}
         </div>
@@ -292,24 +311,27 @@ export function KnowledgeBaseDetailPage() {
             </button>
           </div>
           <p className="create-panel-hint">
-            {chunkingMethod === 'semantic'
-              ? 'Splits where neighboring sentences change topic. Vectors always go to Qdrant.'
-              : 'Size and overlap are in tokens. After a successful train, settings are locked. Vectors always go to Qdrant.'}
+            {form.method === 'semantic'
+              ? 'Splits where neighboring sentences change topic. After a successful train, settings are locked. Vectors always go to Qdrant.'
+              : 'All sizes are in tokens. After a successful train, settings are locked. Vectors always go to Qdrant.'}
           </p>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="chunking-method">Chunking technique</label>
               <select
                 id="chunking-method"
-                value={chunkingMethod}
-                onChange={(event) =>
-                  handleChunkingMethodChange(event.target.value as ChunkingMethod)
-                }
+                value={form.method}
+                onChange={(event) => updateForm({ method: event.target.value as ChunkingMethod })}
               >
-                <option value="fixed">fixed</option>
-                <option value="recursive">recursive</option>
-                <option value="semantic">semantic</option>
+                {CHUNKING_METHODS.map((method) => (
+                  <option key={method.value} value={method.value}>
+                    {method.label}
+                  </option>
+                ))}
               </select>
+              <span className="field-hint">
+                {CHUNKING_METHODS.find((method) => method.value === form.method)?.hint}
+              </span>
             </div>
             <div className="locked-fields">
               <div className="locked-field">
@@ -317,32 +339,81 @@ export function KnowledgeBaseDetailPage() {
                 <span className="locked-value">qdrant</span>
               </div>
             </div>
-            <div className="field">
-              <label htmlFor="chunk-size">
-                {chunkingMethod === 'semantic' ? 'Max words per chunk' : `Chunk size (${sizeUnit})`}
-              </label>
-              <input
-                id="chunk-size"
-                type="number"
-                min={50}
-                max={chunkingMethod === 'semantic' ? 2000 : 20000}
-                value={chunkSize}
-                onChange={(event) => setChunkSize(Number(event.target.value))}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="chunk-overlap">
-                {chunkingMethod === 'semantic' ? 'Split percentile' : `Chunk overlap (${sizeUnit})`}
-              </label>
-              <input
-                id="chunk-overlap"
-                type="number"
-                min={0}
-                max={chunkingMethod === 'semantic' ? 100 : 5000}
-                value={chunkOverlap}
-                onChange={(event) => setChunkOverlap(Number(event.target.value))}
-              />
-            </div>
+            {form.method === 'hierarchical' ? (
+              <>
+                <NumberField
+                  id="parent-tokens"
+                  label="Parent chunk size (tokens)"
+                  value={form.parentTokens}
+                  limit={LIMITS.parentTokens}
+                  hint={`${approxChars(form.parentTokens || 0)} · sections are packed up to this size`}
+                  onChange={(parentTokens) => updateForm({ parentTokens })}
+                />
+                <NumberField
+                  id="child-tokens"
+                  label="Child chunk size (tokens)"
+                  value={form.childTokens}
+                  limit={LIMITS.childTokens}
+                  hint={`${approxChars(form.childTokens || 0)} · what is searched`}
+                  onChange={(childTokens) => updateForm({ childTokens })}
+                />
+                <NumberField
+                  id="child-overlap-tokens"
+                  label="Child overlap (tokens)"
+                  value={form.childOverlapTokens}
+                  limit={LIMITS.childOverlapTokens}
+                  hint={approxChars(form.childOverlapTokens || 0)}
+                  onChange={(childOverlapTokens) => updateForm({ childOverlapTokens })}
+                />
+              </>
+            ) : form.method === 'semantic' ? (
+              <>
+                <NumberField
+                  id="chunk-size"
+                  label="Max words per chunk"
+                  value={form.maxWords}
+                  limit={LIMITS.maxWords}
+                  hint="A chunk is closed before it grows past this many words"
+                  onChange={(maxWords) => updateForm({ maxWords })}
+                />
+                <NumberField
+                  id="chunk-overlap"
+                  label="Split percentile"
+                  value={form.percentile}
+                  limit={LIMITS.percentile}
+                  hint="Higher splits only at the biggest topic changes"
+                  onChange={(percentile) => updateForm({ percentile })}
+                />
+              </>
+            ) : (
+              <>
+                <NumberField
+                  id="chunk-size"
+                  label="Chunk size (tokens)"
+                  value={form.chunkSize}
+                  limit={LIMITS.chunkSize}
+                  hint={approxChars(form.chunkSize || 0)}
+                  onChange={(chunkSize) => updateForm({ chunkSize })}
+                />
+                <NumberField
+                  id="chunk-overlap"
+                  label="Chunk overlap (tokens)"
+                  value={form.chunkOverlap}
+                  limit={LIMITS.chunkOverlap}
+                  hint={approxChars(form.chunkOverlap || 0)}
+                  onChange={(chunkOverlap) => updateForm({ chunkOverlap })}
+                />
+              </>
+            )}
+            {!isDefaultForm(form) && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-reset"
+                onClick={() => setForm(resetForm(form))}
+              >
+                Reset to defaults
+              </button>
+            )}
             <div className="form-actions">
               <button
                 type="button"
