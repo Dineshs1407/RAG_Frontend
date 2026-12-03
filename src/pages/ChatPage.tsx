@@ -24,9 +24,7 @@ function sourceLabel(source: SourceChunk): string {
 function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
   const [open, setOpen] = useState(false)
   const score =
-    source.score != null && Number.isFinite(source.score)
-      ? source.score.toFixed(3)
-      : null
+    source.score != null && Number.isFinite(source.score) ? source.score.toFixed(3) : null
 
   return (
     <div className={`source-card${open ? ' is-open' : ''}`}>
@@ -36,11 +34,7 @@ function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
       >
-        {open ? (
-          <ChevronDown aria-hidden="true" />
-        ) : (
-          <ChevronRight aria-hidden="true" />
-        )}
+        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
         <span className="source-card-title">
           {sourceLabel(source)}
           {score ? ` · ${score}` : ''}
@@ -48,7 +42,9 @@ function SourceCard({ source, index }: { source: SourceChunk; index: number }) {
       </button>
       {open && (
         <div className="source-card-body">
-          <pre className="source-chunk-text">{source.text || source.snippet || 'No chunk text'}</pre>
+          <pre className="source-chunk-text">
+            {source.text || source.snippet || 'No chunk text'}
+          </pre>
           <dl className="source-meta">
             {source.chunk_id && (
               <>
@@ -232,9 +228,7 @@ export function ChatPage() {
     try {
       await streamChatMessage(threadId, content, {
         onUserMessage: (message) => {
-          setMessages((prev) =>
-            prev.map((item) => (item.id === tempUserId ? message : item)),
-          )
+          setMessages((prev) => prev.map((item) => (item.id === tempUserId ? message : item)))
         },
         onSources: (sources) => {
           setMessages((prev) =>
@@ -275,12 +269,12 @@ export function ChatPage() {
           )
         },
         onDone: (message) => {
-          setMessages((prev) =>
-            prev.map((item) => (item.id === tempAssistantId ? message : item)),
-          )
+          setMessages((prev) => prev.map((item) => (item.id === tempAssistantId ? message : item)))
           setStreamingId(null)
           if (id) {
-            void listChatThreads(id).then(setThreads).catch(() => undefined)
+            void listChatThreads(id)
+              .then(setThreads)
+              .catch(() => undefined)
           }
         },
         onError: (detail) => {
@@ -361,9 +355,7 @@ export function ChatPage() {
 
           <div className="chat-header">
             <h1 className="detail-title">Chat</h1>
-            <p className="detail-meta">
-              Answers are grounded in this folder’s indexed documents
-            </p>
+            <p className="detail-meta">Answers are grounded in this folder’s indexed documents</p>
           </div>
 
           {isLoading ? (
@@ -381,10 +373,7 @@ export function ChatPage() {
                   </div>
                 ) : (
                   messages.map((message) => (
-                    <article
-                      key={message.id}
-                      className={`chat-bubble chat-bubble-${message.role}`}
-                    >
+                    <article key={message.id} className={`chat-bubble chat-bubble-${message.role}`}>
                       <p className="chat-role">
                         {message.role === 'user' ? 'You' : 'Knowledge Chat'}
                       </p>
@@ -405,33 +394,33 @@ export function ChatPage() {
                       {message.role === 'assistant' &&
                         message.metrics &&
                         streamingId !== message.id && (
-                        <div className="chat-metrics">
-                          {message.metrics.latency_ms > 0 && (
-                            <span>{message.metrics.latency_ms} ms</span>
-                          )}
-                          {message.metrics.ttft_ms != null && (
-                            <span>ttft {message.metrics.ttft_ms} ms</span>
-                          )}
-                          {message.metrics.total_tokens != null && (
-                            <span>{message.metrics.total_tokens} tokens</span>
-                          )}
-                          <span>{message.metrics.retrieved_count} sources</span>
-                          {message.metrics.top_score != null && (
-                            <span>top {message.metrics.top_score.toFixed(3)}</span>
-                          )}
-                          {message.metrics.sources && message.metrics.sources.length > 0 && (
-                            <div className="source-list">
-                              {message.metrics.sources.map((source, index) => (
-                                <SourceCard
-                                  key={`${message.id}-${source.chunk_id ?? index}`}
-                                  source={source}
-                                  index={index}
-                                />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                          <div className="chat-metrics">
+                            {message.metrics.latency_ms > 0 && (
+                              <span>{message.metrics.latency_ms} ms</span>
+                            )}
+                            {message.metrics.ttft_ms != null && (
+                              <span>ttft {message.metrics.ttft_ms} ms</span>
+                            )}
+                            {message.metrics.total_tokens != null && (
+                              <span>{message.metrics.total_tokens} tokens</span>
+                            )}
+                            <span>{message.metrics.retrieved_count} sources</span>
+                            {message.metrics.top_score != null && (
+                              <span>top {message.metrics.top_score.toFixed(3)}</span>
+                            )}
+                            {message.metrics.sources && message.metrics.sources.length > 0 && (
+                              <div className="source-list">
+                                {message.metrics.sources.map((source, index) => (
+                                  <SourceCard
+                                    key={`${message.id}-${source.chunk_id ?? index}`}
+                                    source={source}
+                                    index={index}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                     </article>
                   ))
                 )}
