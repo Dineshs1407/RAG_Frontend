@@ -182,9 +182,7 @@ export function KnowledgeBaseDetailPage() {
           />
           <div>
             <h1 className="detail-title">{knowledgeBase.name}</h1>
-            <p className="detail-meta">
-              Created {formatCreatedAt(knowledgeBase.created_at)}
-            </p>
+            <p className="detail-meta">Created {formatCreatedAt(knowledgeBase.created_at)}</p>
             <p className="detail-description">{knowledgeBase.description}</p>
           </div>
         </div>
@@ -247,11 +245,7 @@ export function KnowledgeBaseDetailPage() {
             <h2 id="retrain-title" className="create-panel-title">
               Retrain knowledge base
             </h2>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setIsRetrainOpen(false)}
-            >
+            <button type="button" className="btn btn-ghost" onClick={() => setIsRetrainOpen(false)}>
               <X aria-hidden="true" />
               Close
             </button>

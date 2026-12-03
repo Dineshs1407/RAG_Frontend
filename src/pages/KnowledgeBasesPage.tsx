@@ -107,9 +107,7 @@ export function KnowledgeBasesPage() {
           <h2 id="create-kb-title" className="create-panel-title">
             New knowledge base
           </h2>
-          <p className="create-panel-hint">
-            Name the folder and describe what belongs inside it
-          </p>
+          <p className="create-panel-hint">Name the folder and describe what belongs inside it</p>
           <form className="form-grid" onSubmit={handleCreate}>
             <div className="field">
               <label htmlFor="kb-name">Folder name</label>

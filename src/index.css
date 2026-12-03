@@ -10,8 +10,8 @@
   --accent-soft: #fff7ed;
   --focus: #171717;
 
-  --font: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   --radius-control: 8px;
   --radius-card: 12px;
@@ -107,7 +107,7 @@ a {
 }
 
 .brand-mark::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 0;
@@ -463,7 +463,7 @@ a {
 }
 
 .empty-state-mark::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 0;
