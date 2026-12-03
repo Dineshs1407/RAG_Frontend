@@ -19,6 +19,7 @@ import {
 
 const FIXED_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
 const RECURSIVE_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
+const SEMANTIC_DEFAULTS = { chunkSize: 350, chunkOverlap: 90 }
 
 export function KnowledgeBaseDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -98,7 +99,12 @@ export function KnowledgeBaseDetailPage() {
 
   function handleChunkingMethodChange(method: ChunkingMethod) {
     setChunkingMethod(method)
-    const defaults = method === 'recursive' ? RECURSIVE_DEFAULTS : FIXED_DEFAULTS
+    const defaults =
+      method === 'recursive'
+        ? RECURSIVE_DEFAULTS
+        : method === 'semantic'
+          ? SEMANTIC_DEFAULTS
+          : FIXED_DEFAULTS
     setChunkSize(defaults.chunkSize)
     setChunkOverlap(defaults.chunkOverlap)
   }
@@ -122,8 +128,12 @@ export function KnowledgeBaseDetailPage() {
 
   async function handleTrain() {
     if (!id) return
-    if (chunkOverlap >= chunkSize) {
+    if (chunkingMethod !== 'semantic' && chunkOverlap >= chunkSize) {
       setError('Chunk overlap must be less than chunk size')
+      return
+    }
+    if (chunkingMethod === 'semantic' && (chunkOverlap < 0 || chunkOverlap > 100)) {
+      setError('Split percentile must be between 0 and 100')
       return
     }
     setIsTraining(true)
@@ -282,8 +292,9 @@ export function KnowledgeBaseDetailPage() {
             </button>
           </div>
           <p className="create-panel-hint">
-            Size and overlap are in tokens for both fixed and recursive. After a successful train,
-            settings are locked. Vectors always go to Qdrant.
+            {chunkingMethod === 'semantic'
+              ? 'Splits where neighboring sentences change topic. Vectors always go to Qdrant.'
+              : 'Size and overlap are in tokens. After a successful train, settings are locked. Vectors always go to Qdrant.'}
           </p>
           <div className="form-grid">
             <div className="field">
@@ -297,6 +308,7 @@ export function KnowledgeBaseDetailPage() {
               >
                 <option value="fixed">fixed</option>
                 <option value="recursive">recursive</option>
+                <option value="semantic">semantic</option>
               </select>
             </div>
             <div className="locked-fields">
@@ -306,23 +318,27 @@ export function KnowledgeBaseDetailPage() {
               </div>
             </div>
             <div className="field">
-              <label htmlFor="chunk-size">Chunk size ({sizeUnit})</label>
+              <label htmlFor="chunk-size">
+                {chunkingMethod === 'semantic' ? 'Max words per chunk' : `Chunk size (${sizeUnit})`}
+              </label>
               <input
                 id="chunk-size"
                 type="number"
                 min={50}
-                max={20000}
+                max={chunkingMethod === 'semantic' ? 2000 : 20000}
                 value={chunkSize}
                 onChange={(event) => setChunkSize(Number(event.target.value))}
               />
             </div>
             <div className="field">
-              <label htmlFor="chunk-overlap">Chunk overlap ({sizeUnit})</label>
+              <label htmlFor="chunk-overlap">
+                {chunkingMethod === 'semantic' ? 'Split percentile' : `Chunk overlap (${sizeUnit})`}
+              </label>
               <input
                 id="chunk-overlap"
                 type="number"
                 min={0}
-                max={5000}
+                max={chunkingMethod === 'semantic' ? 100 : 5000}
                 value={chunkOverlap}
                 onChange={(event) => setChunkOverlap(Number(event.target.value))}
               />
