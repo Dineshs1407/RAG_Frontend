@@ -2,7 +2,12 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createKnowledgeBase, listKnowledgeBases, type KnowledgeBase } from '../../src/lib/api'
+import {
+  createKnowledgeBase,
+  deleteKnowledgeBase,
+  listKnowledgeBases,
+  type KnowledgeBase,
+} from '../../src/lib/api'
 import { KnowledgeBasesPage } from '../../src/pages/KnowledgeBasesPage'
 
 const navigateMock = vi.fn()
@@ -16,6 +21,7 @@ vi.mock('../../src/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/api')>()),
   listKnowledgeBases: vi.fn(),
   createKnowledgeBase: vi.fn(),
+  deleteKnowledgeBase: vi.fn(),
 }))
 
 const sampleKb: KnowledgeBase = {
@@ -176,5 +182,20 @@ describe('KnowledgeBasesPage', () => {
     expect(screen.queryByLabelText('Folder name')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /create a knowledge base/i }))
     expect(screen.getByLabelText('Folder name')).toHaveValue('')
+  })
+
+  it('deletes a knowledge base from the dashboard without navigating', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listKnowledgeBases).mockResolvedValue([sampleKb])
+    vi.mocked(deleteKnowledgeBase).mockResolvedValue(undefined)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPage()
+
+    await screen.findByText('Product docs')
+    await user.click(screen.getByRole('button', { name: 'Delete Product docs' }))
+
+    await waitFor(() => expect(deleteKnowledgeBase).toHaveBeenCalledWith('kb-1'))
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(screen.queryByText('Product docs')).not.toBeInTheDocument()
   })
 })

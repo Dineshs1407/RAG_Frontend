@@ -38,11 +38,13 @@ export type DocumentItem = {
   created_at: string
 }
 
+export type ChunkingMethod = 'fixed' | 'recursive'
+
 export type TrainingRun = {
   id: string
   knowledge_base_id: string
   status: 'pending' | 'running' | 'succeeded' | 'failed'
-  chunking_method: 'fixed'
+  chunking_method: ChunkingMethod
   chunk_size: number
   chunk_overlap: number
   vector_store: 'qdrant'
@@ -126,6 +128,12 @@ export function createKnowledgeBase(input: { name: string; description: string }
   })
 }
 
+export function deleteKnowledgeBase(id: string) {
+  return request<void>(`/knowledge-bases/${id}`, {
+    method: 'DELETE',
+  })
+}
+
 export function listDocuments(knowledgeBaseId: string) {
   return request<DocumentItem[]>(`/knowledge-bases/${knowledgeBaseId}/documents`)
 }
@@ -139,10 +147,10 @@ export async function uploadDocument(knowledgeBaseId: string, file: File) {
   })
 }
 
-export function startRetrain(
+export function startTrain(
   knowledgeBaseId: string,
   input: {
-    chunking_method: 'fixed'
+    chunking_method: ChunkingMethod
     chunk_size: number
     chunk_overlap: number
     vector_store: 'qdrant'
@@ -157,6 +165,25 @@ export function startRetrain(
 
 export function getTrainingRun(id: string) {
   return request<TrainingRun>(`/training-runs/${id}`)
+}
+
+export async function getLatestTrainingRun(knowledgeBaseId: string) {
+  const response = await fetch(
+    `${API_BASE}/knowledge-bases/${knowledgeBaseId}/training-runs/latest`,
+  )
+  if (response.status === 404) return null
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`
+    try {
+      const body = await response.json()
+      if (typeof body?.detail === 'string') detail = body.detail
+      else if (Array.isArray(body?.detail)) detail = body.detail.map(String).join(', ')
+    } catch {
+      // ignore parse errors
+    }
+    throw new Error(detail)
+  }
+  return response.json() as Promise<TrainingRun>
 }
 
 export function createChatThread(knowledgeBaseId: string, title = 'New chat') {

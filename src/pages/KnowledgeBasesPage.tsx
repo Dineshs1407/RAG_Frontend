@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 import {
   createKnowledgeBase,
+  deleteKnowledgeBase,
   formatCreatedAt,
   listKnowledgeBases,
   type KnowledgeBase,
@@ -14,6 +15,7 @@ export function KnowledgeBasesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isCreating, setIsCreating] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [error, setError] = useState('')
@@ -80,6 +82,26 @@ export function KnowledgeBasesPage() {
     }
   }
 
+  async function handleDelete(event: MouseEvent, item: KnowledgeBase) {
+    event.stopPropagation()
+    if (deletingId) return
+    const confirmed = window.confirm(
+      `Delete “${item.name}”? Documents, training data, and chats will be removed.`,
+    )
+    if (!confirmed) return
+
+    setDeletingId(item.id)
+    setError('')
+    try {
+      await deleteKnowledgeBase(item.id)
+      setItems((prev) => prev.filter((kb) => kb.id !== item.id))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete knowledge base')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <main className="page">
       <div className="page-header">
@@ -87,7 +109,7 @@ export function KnowledgeBasesPage() {
           <p className="page-eyebrow">Filing room</p>
           <h1 className="page-title">Knowledge bases</h1>
           <p className="page-subhead">
-            Each folder holds the documents you will later index, retrain, and chat with
+            Each folder holds the documents you will later index, train, and chat with
           </p>
         </div>
         {!isCreating && (
@@ -179,6 +201,9 @@ export function KnowledgeBasesPage() {
                 <th scope="col">Knowledge base name</th>
                 <th scope="col">Created</th>
                 <th scope="col">Description</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -210,6 +235,18 @@ export function KnowledgeBasesPage() {
                   </td>
                   <td>
                     <p className="kb-description">{item.description}</p>
+                  </td>
+                  <td className="kb-actions-cell">
+                    <button
+                      type="button"
+                      className="btn btn-ghost kb-delete-btn"
+                      aria-label={`Delete ${item.name}`}
+                      disabled={deletingId === item.id}
+                      onClick={(event) => void handleDelete(event, item)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {deletingId === item.id ? 'Deleting…' : 'Delete'}
+                    </button>
                   </td>
                 </tr>
               ))}

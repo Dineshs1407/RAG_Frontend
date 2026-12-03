@@ -11,7 +11,8 @@ import {
   listDocuments,
   listKnowledgeBases,
   postChatMessage,
-  startRetrain,
+  getLatestTrainingRun,
+  startTrain,
   streamChatMessage,
   uploadDocument,
 } from '../../src/lib/api'
@@ -51,25 +52,31 @@ describe('api client', () => {
     await expect(deleteChatThread('t-1')).resolves.toBeUndefined()
   })
 
-  it('covers upload, retrain, and chat endpoints', async () => {
+  it('covers upload, train, and chat endpoints', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
 
     await uploadDocument('kb-1', new File(['hello'], 'a.txt', { type: 'text/plain' }))
-    await startRetrain('kb-1', {
-      chunking_method: 'fixed',
-      chunk_size: 500,
+    await startTrain('kb-1', {
+      chunking_method: 'recursive',
+      chunk_size: 512,
       chunk_overlap: 50,
       vector_store: 'qdrant',
     })
     await getTrainingRun('run-1')
+    await getLatestTrainingRun('kb-1')
     await createChatThread('kb-1')
     await listChatThreads('kb-1')
     await listChatMessages('t-1')
     await postChatMessage('t-1', 'hi')
 
-    expect(fetchSpy).toHaveBeenCalledTimes(7)
+    expect(fetchSpy).toHaveBeenCalledTimes(8)
+  })
+
+  it('returns null when latest training run is missing', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await expect(getLatestTrainingRun('kb-1')).resolves.toBeNull()
   })
 
   it('streams SSE events in streamChatMessage', async () => {

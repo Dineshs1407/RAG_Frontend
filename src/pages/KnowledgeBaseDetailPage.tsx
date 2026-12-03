@@ -5,15 +5,20 @@ import {
   createChatThread,
   formatCreatedAt,
   getKnowledgeBase,
+  getLatestTrainingRun,
   getTrainingRun,
   listChatThreads,
   listDocuments,
-  startRetrain,
+  startTrain,
   uploadDocument,
+  type ChunkingMethod,
   type DocumentItem,
   type KnowledgeBase,
   type TrainingRun,
 } from '../lib/api'
+
+const FIXED_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
+const RECURSIVE_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
 
 export function KnowledgeBaseDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -27,11 +32,18 @@ export function KnowledgeBaseDetailPage() {
   const [isUploading, setIsUploading] = useState(false)
   const [isStartingChat, setIsStartingChat] = useState(false)
 
-  const [isRetrainOpen, setIsRetrainOpen] = useState(false)
-  const [chunkSize, setChunkSize] = useState(1000)
-  const [chunkOverlap, setChunkOverlap] = useState(200)
+  const [isTrainOpen, setIsTrainOpen] = useState(false)
+  const [chunkingMethod, setChunkingMethod] = useState<ChunkingMethod>('fixed')
+  const [chunkSize, setChunkSize] = useState(FIXED_DEFAULTS.chunkSize)
+  const [chunkOverlap, setChunkOverlap] = useState(FIXED_DEFAULTS.chunkOverlap)
   const [trainingRun, setTrainingRun] = useState<TrainingRun | null>(null)
-  const [isRetraining, setIsRetraining] = useState(false)
+  const [isTraining, setIsTraining] = useState(false)
+
+  const hasSucceededTraining = trainingRun?.status === 'succeeded'
+  const isTrainingInFlight =
+    trainingRun?.status === 'pending' || trainingRun?.status === 'running'
+  const canTrain = !hasSucceededTraining && !isTrainingInFlight
+  const sizeUnit = 'tokens'
 
   useEffect(() => {
     if (!id) return
@@ -39,10 +51,15 @@ export function KnowledgeBaseDetailPage() {
 
     async function load() {
       try {
-        const [kb, docs] = await Promise.all([getKnowledgeBase(id!), listDocuments(id!)])
+        const [kb, docs, latestRun] = await Promise.all([
+          getKnowledgeBase(id!),
+          listDocuments(id!),
+          getLatestTrainingRun(id!),
+        ])
         if (!cancelled) {
           setKnowledgeBase(kb)
           setDocuments(docs)
+          setTrainingRun(latestRun)
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load')
@@ -80,6 +97,13 @@ export function KnowledgeBaseDetailPage() {
     return () => window.clearInterval(timer)
   }, [trainingRun, id])
 
+  function handleChunkingMethodChange(method: ChunkingMethod) {
+    setChunkingMethod(method)
+    const defaults = method === 'recursive' ? RECURSIVE_DEFAULTS : FIXED_DEFAULTS
+    setChunkSize(defaults.chunkSize)
+    setChunkOverlap(defaults.chunkOverlap)
+  }
+
   async function handleUpload(files: FileList | null) {
     if (!id || !files?.length) return
     setIsUploading(true)
@@ -97,27 +121,27 @@ export function KnowledgeBaseDetailPage() {
     }
   }
 
-  async function handleRetrain() {
+  async function handleTrain() {
     if (!id) return
     if (chunkOverlap >= chunkSize) {
       setError('Chunk overlap must be less than chunk size')
       return
     }
-    setIsRetraining(true)
+    setIsTraining(true)
     setError('')
     try {
-      const run = await startRetrain(id, {
-        chunking_method: 'fixed',
+      const run = await startTrain(id, {
+        chunking_method: chunkingMethod,
         chunk_size: chunkSize,
         chunk_overlap: chunkOverlap,
         vector_store: 'qdrant',
       })
       setTrainingRun(run)
-      setIsRetrainOpen(false)
+      setIsTrainOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start retrain')
+      setError(err instanceof Error ? err.message : 'Failed to start training')
     } finally {
-      setIsRetraining(false)
+      setIsTraining(false)
     }
   }
 
@@ -208,10 +232,18 @@ export function KnowledgeBaseDetailPage() {
           <button
             type="button"
             className="btn btn-secondary btn-lg"
-            onClick={() => setIsRetrainOpen(true)}
+            onClick={() => setIsTrainOpen(true)}
+            disabled={!canTrain}
+            title={
+              hasSucceededTraining
+                ? 'Training is complete and locked for this knowledge base'
+                : isTrainingInFlight
+                  ? 'Training is already in progress'
+                  : undefined
+            }
           >
             <RefreshCw aria-hidden="true" />
-            Retrain
+            Train
           </button>
           <button
             type="button"
@@ -232,51 +264,61 @@ export function KnowledgeBaseDetailPage() {
           <span>
             Training {trainingRun.status}
             {trainingRun.status === 'succeeded'
-              ? ` · ${trainingRun.chunk_count} chunks from ${trainingRun.doc_count} docs`
+              ? ` · ${trainingRun.chunk_count} chunks from ${trainingRun.doc_count} docs · ${trainingRun.chunking_method} (${trainingRun.chunk_size}/${trainingRun.chunk_overlap})`
               : ''}
           </span>
           {trainingRun.error && <span className="field-error">{trainingRun.error}</span>}
         </div>
       )}
 
-      {isRetrainOpen && (
-        <section className="create-panel" aria-labelledby="retrain-title">
+      {isTrainOpen && canTrain && (
+        <section className="create-panel" aria-labelledby="train-title">
           <div className="panel-header-row">
-            <h2 id="retrain-title" className="create-panel-title">
-              Retrain knowledge base
+            <h2 id="train-title" className="create-panel-title">
+              Train knowledge base
             </h2>
-            <button type="button" className="btn btn-ghost" onClick={() => setIsRetrainOpen(false)}>
+            <button type="button" className="btn btn-ghost" onClick={() => setIsTrainOpen(false)}>
               <X aria-hidden="true" />
               Close
             </button>
           </div>
           <p className="create-panel-hint">
-            Fixed chunking only. Set size and overlap; vectors always go to Qdrant
+            Size and overlap are in tokens for both fixed and recursive. After a successful train,
+            settings are locked. Vectors always go to Qdrant.
           </p>
           <div className="form-grid">
+            <div className="field">
+              <label htmlFor="chunking-method">Chunking technique</label>
+              <select
+                id="chunking-method"
+                value={chunkingMethod}
+                onChange={(event) =>
+                  handleChunkingMethodChange(event.target.value as ChunkingMethod)
+                }
+              >
+                <option value="fixed">fixed</option>
+                <option value="recursive">recursive</option>
+              </select>
+            </div>
             <div className="locked-fields">
-              <div className="locked-field">
-                <span className="locked-label">Chunking technique</span>
-                <span className="locked-value">fixed</span>
-              </div>
               <div className="locked-field">
                 <span className="locked-label">Vector store</span>
                 <span className="locked-value">qdrant</span>
               </div>
             </div>
             <div className="field">
-              <label htmlFor="chunk-size">Chunk size (characters)</label>
+              <label htmlFor="chunk-size">Chunk size ({sizeUnit})</label>
               <input
                 id="chunk-size"
                 type="number"
-                min={100}
+                min={50}
                 max={20000}
                 value={chunkSize}
                 onChange={(event) => setChunkSize(Number(event.target.value))}
               />
             </div>
             <div className="field">
-              <label htmlFor="chunk-overlap">Chunk overlap (characters)</label>
+              <label htmlFor="chunk-overlap">Chunk overlap ({sizeUnit})</label>
               <input
                 id="chunk-overlap"
                 type="number"
@@ -290,10 +332,10 @@ export function KnowledgeBaseDetailPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => void handleRetrain()}
-                disabled={isRetraining}
+                onClick={() => void handleTrain()}
+                disabled={isTraining}
               >
-                {isRetraining ? 'Starting…' : 'Start training'}
+                {isTraining ? 'Starting…' : 'Start training'}
               </button>
             </div>
           </div>
@@ -302,7 +344,7 @@ export function KnowledgeBaseDetailPage() {
 
       <section className="workspace-panel" aria-labelledby="documents-title">
         <h2 id="documents-title">Documents</h2>
-        <p>Files added here become the source material for retraining and chat</p>
+        <p>Files added here become the source material for training and chat</p>
         {documents.length === 0 ? (
           <div className="file-placeholder">
             <FileUp aria-hidden="true" />

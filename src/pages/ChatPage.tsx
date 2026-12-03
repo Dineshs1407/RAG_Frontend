@@ -291,8 +291,8 @@ export function ChatPage() {
       setMessages((prev) =>
         prev.filter((item) => item.id !== tempAssistantId && item.id !== tempUserId),
       )
-      setStreamingId(null)
     } finally {
+      setStreamingId(null)
       setIsSending(false)
     }
   }
