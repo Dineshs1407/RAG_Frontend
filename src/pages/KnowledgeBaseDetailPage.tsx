@@ -40,8 +40,7 @@ export function KnowledgeBaseDetailPage() {
   const [isTraining, setIsTraining] = useState(false)
 
   const hasSucceededTraining = trainingRun?.status === 'succeeded'
-  const isTrainingInFlight =
-    trainingRun?.status === 'pending' || trainingRun?.status === 'running'
+  const isTrainingInFlight = trainingRun?.status === 'pending' || trainingRun?.status === 'running'
   const canTrain = !hasSucceededTraining && !isTrainingInFlight
   const sizeUnit = 'tokens'
 
