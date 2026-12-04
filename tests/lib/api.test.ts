@@ -63,6 +63,7 @@ describe('api client', () => {
       chunk_size: 512,
       chunk_overlap: 50,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
     await getTrainingRun('run-1')
     await getLatestTrainingRun('kb-1')

@@ -49,6 +49,9 @@ export type DocumentItem = {
 
 export type ChunkingMethod = 'fixed' | 'recursive' | 'semantic' | 'hierarchical'
 
+/** layout_ocr is Docling layout plus OCR. granite_vlm is Granite Docling. */
+export type DocumentParser = 'layout_ocr' | 'granite_vlm'
+
 /**
  * The settings a run used, as recorded by the backend. Sizes are in tokens,
  * except semantic chunking, which caps chunks in words.
@@ -206,6 +209,7 @@ export type TrainInput =
       chunk_size: number
       chunk_overlap: number
       vector_store: 'qdrant'
+      parser: DocumentParser
     }
   | {
       chunking_method: 'hierarchical'
@@ -213,6 +217,7 @@ export type TrainInput =
       child_chunk_tokens: number
       child_overlap_tokens: number
       vector_store: 'qdrant'
+      parser: DocumentParser
     }
 
 export function startTrain(knowledgeBaseId: string, input: TrainInput) {

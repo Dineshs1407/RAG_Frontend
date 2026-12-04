@@ -71,13 +71,15 @@ describe('chunking form', () => {
       chunk_size: 512,
       chunk_overlap: 50,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
-    expect(toTrainInput(hierarchical)).toEqual({
+    expect(toTrainInput({ ...hierarchical, parser: 'granite_vlm' })).toEqual({
       chunking_method: 'hierarchical',
       parent_chunk_tokens: 1500,
       child_chunk_tokens: 300,
       child_overlap_tokens: 60,
       vector_store: 'qdrant',
+      parser: 'granite_vlm',
     })
   })
 
@@ -104,6 +106,7 @@ describe('chunking form', () => {
       chunk_size: 350,
       chunk_overlap: 90,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
     expect(isDefaultForm(semantic)).toBe(true)
     expect(isDefaultForm({ ...semantic, percentile: 80 })).toBe(false)
