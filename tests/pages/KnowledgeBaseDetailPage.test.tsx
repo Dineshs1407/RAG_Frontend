@@ -233,6 +233,7 @@ describe('KnowledgeBaseDetailPage', () => {
       chunk_size: 512,
       chunk_overlap: 50,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
 
     expect(
@@ -296,6 +297,7 @@ describe('KnowledgeBaseDetailPage', () => {
       chunk_size: 512,
       chunk_overlap: 50,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
   })
 
@@ -323,6 +325,7 @@ describe('KnowledgeBaseDetailPage', () => {
       child_chunk_tokens: 250,
       child_overlap_tokens: 60,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
   })
 
@@ -352,6 +355,7 @@ describe('KnowledgeBaseDetailPage', () => {
       chunk_size: 350,
       chunk_overlap: 80,
       vector_store: 'qdrant',
+      parser: 'layout_ocr',
     })
   })
 

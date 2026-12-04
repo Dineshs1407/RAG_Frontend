@@ -1,4 +1,17 @@
-import type { ChunkingMethod, TrainInput, TrainingRun } from './api'
+import type { ChunkingMethod, DocumentParser, TrainInput, TrainingRun } from './api'
+
+export const PARSERS: { value: DocumentParser; label: string; hint: string }[] = [
+  {
+    value: 'layout_ocr',
+    label: 'Layout and OCR',
+    hint: 'Docling finds page regions, then reads text with OCR.',
+  },
+  {
+    value: 'granite_vlm',
+    label: 'Granite VLM',
+    hint: 'Granite Docling reads each page image in one pass.',
+  },
+]
 
 /**
  * Sizes are tokens (tiktoken cl100k_base on the backend), except semantic
@@ -31,6 +44,7 @@ export const CHUNKING_METHODS: { value: ChunkingMethod; label: string; hint: str
 
 export type ChunkingForm = {
   method: ChunkingMethod
+  parser: DocumentParser
   chunkSize: number
   chunkOverlap: number
   parentTokens: number
@@ -44,6 +58,7 @@ export type ChunkingForm = {
 // defaults match the AWS Bedrock Knowledge Bases console.
 export const DEFAULT_CHUNKING_FORM: ChunkingForm = {
   method: 'fixed',
+  parser: 'layout_ocr',
   chunkSize: 512,
   chunkOverlap: 50,
   parentTokens: 1500,
@@ -56,6 +71,7 @@ export const DEFAULT_CHUNKING_FORM: ChunkingForm = {
 /** True when the fields of the selected method are at their defaults. */
 export function isDefaultForm(form: ChunkingForm): boolean {
   const d = DEFAULT_CHUNKING_FORM
+  if (form.parser !== d.parser) return false
   if (form.method === 'hierarchical') {
     return (
       form.parentTokens === d.parentTokens &&
@@ -133,6 +149,7 @@ export function toTrainInput(form: ChunkingForm): TrainInput {
       child_chunk_tokens: form.childTokens,
       child_overlap_tokens: form.childOverlapTokens,
       vector_store: 'qdrant',
+      parser: form.parser,
     }
   }
   if (form.method === 'semantic') {
@@ -142,6 +159,7 @@ export function toTrainInput(form: ChunkingForm): TrainInput {
       chunk_size: form.maxWords,
       chunk_overlap: form.percentile,
       vector_store: 'qdrant',
+      parser: form.parser,
     }
   }
   return {
@@ -149,6 +167,7 @@ export function toTrainInput(form: ChunkingForm): TrainInput {
     chunk_size: form.chunkSize,
     chunk_overlap: form.chunkOverlap,
     vector_store: 'qdrant',
+    parser: form.parser,
   }
 }
 

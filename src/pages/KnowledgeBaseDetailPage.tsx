@@ -19,6 +19,7 @@ import {
 import {
   CHUNKING_METHODS,
   DEFAULT_CHUNKING_FORM,
+  PARSERS,
   LIMITS,
   approxChars,
   describeChunkingSettings,
@@ -362,6 +363,25 @@ export function KnowledgeBaseDetailPage() {
           </p>
           {isIncrementalTrain ? null : (
           <div className="form-grid">
+            <div className="field">
+              <label htmlFor="document-parser">Parsing</label>
+              <select
+                id="document-parser"
+                value={form.parser}
+                onChange={(event) =>
+                  updateForm({ parser: event.target.value as ChunkingForm['parser'] })
+                }
+              >
+                {PARSERS.map((parser) => (
+                  <option key={parser.value} value={parser.value}>
+                    {parser.label}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                {PARSERS.find((parser) => parser.value === form.parser)?.hint}
+              </span>
+            </div>
             <div className="field">
               <label htmlFor="chunking-method">Chunking technique</label>
               <select
