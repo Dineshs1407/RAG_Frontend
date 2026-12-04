@@ -153,17 +153,27 @@ export function toTrainInput(form: ChunkingForm): TrainInput {
 }
 
 /** Counts and settings of a finished run, e.g. "3 chunks from 1 docs · fixed (512/50)". */
-export function describeRun(run: TrainingRun): string {
-  const docs = `${run.doc_count} docs`
+export function describeChunkingSettings(run: TrainingRun): string {
   const config = run.chunking_config
   if (run.chunking_method === 'hierarchical') {
     const settings = config
-      ? ` (${config.parent_tokens}/${config.child_tokens}/${config.child_overlap_tokens})`
-      : ''
-    return `${run.parent_count ?? 0} parent and ${run.chunk_count} child chunks from ${docs} · hierarchical${settings}`
+      ? `${config.parent_tokens}/${config.child_tokens}/${config.child_overlap_tokens}`
+      : 'custom'
+    return `hierarchical (${settings})`
   }
   if (run.chunking_method === 'semantic') {
-    return `${run.chunk_count} chunks from ${docs} · semantic (max ${run.chunk_size} words, percentile ${run.chunk_overlap})`
+    return `semantic (max ${run.chunk_size} words, percentile ${run.chunk_overlap})`
   }
-  return `${run.chunk_count} chunks from ${docs} · ${run.chunking_method} (${run.chunk_size}/${run.chunk_overlap})`
+  return `${run.chunking_method} (${run.chunk_size}/${run.chunk_overlap})`
+}
+
+export function describeRun(run: TrainingRun): string {
+  const docs = `${run.doc_count} docs`
+  if (run.chunking_method === 'hierarchical') {
+    return `${run.parent_count ?? 0} parent and ${run.chunk_count} child chunks from ${docs} · ${describeChunkingSettings(run)}`
+  }
+  if (run.chunking_method === 'semantic') {
+    return `${run.chunk_count} chunks from ${docs} · ${describeChunkingSettings(run)}`
+  }
+  return `${run.chunk_count} chunks from ${docs} · ${describeChunkingSettings(run)}`
 }

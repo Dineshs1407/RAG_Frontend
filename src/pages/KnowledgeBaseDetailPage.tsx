@@ -21,6 +21,7 @@ import {
   DEFAULT_CHUNKING_FORM,
   LIMITS,
   approxChars,
+  describeChunkingSettings,
   describeRun,
   isDefaultForm,
   resetForm,
@@ -79,7 +80,44 @@ export function KnowledgeBaseDetailPage() {
 
   const hasSucceededTraining = trainingRun?.status === 'succeeded'
   const isTrainingInFlight = trainingRun?.status === 'pending' || trainingRun?.status === 'running'
-  const canTrain = !hasSucceededTraining && !isTrainingInFlight
+  const trainedDocuments = documents.filter((doc) => doc.status === 'indexed')
+  const untrainedDocuments = documents.filter((doc) => doc.status !== 'indexed')
+  const hasUntrainedDocuments = untrainedDocuments.length > 0
+  const hasTrainedDocuments = trainedDocuments.length > 0
+  const canTrain = hasUntrainedDocuments && !isTrainingInFlight
+  const isIncrementalTrain = hasSucceededTraining && hasUntrainedDocuments
+  const documentStrategy = hasTrainedDocuments && trainingRun ? describeChunkingSettings(trainingRun) : null
+
+  function documentTrainingLabel(status: DocumentItem['status']): string {
+    if (status === 'indexed') return 'trained'
+    if (status === 'failed') return 'failed'
+    return 'untrained'
+  }
+
+  function renderDocumentGroup(title: string, docs: DocumentItem[]) {
+    if (docs.length === 0) return null
+    return (
+      <div className="document-group">
+        <div className="document-group-header">
+          <h3 className="document-group-title">{title}</h3>
+          <span className="document-group-count">{docs.length}</span>
+        </div>
+        <ul className="document-list">
+          {docs.map((doc) => (
+            <li key={doc.id} className="document-row">
+              <div>
+                <p className="document-name">{doc.filename}</p>
+                <p className="document-meta">
+                  {formatCreatedAt(doc.created_at)} · {(doc.size_bytes / 1024).toFixed(1)} KB ·{' '}
+                  {documentTrainingLabel(doc.status)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
 
   useEffect(() => {
     if (!id) return
@@ -157,14 +195,17 @@ export function KnowledgeBaseDetailPage() {
 
   async function handleTrain() {
     if (!id) return
-    const invalid = validateChunkingForm(form)
-    if (invalid) {
-      setError(invalid)
-      return
+    if (!isIncrementalTrain) {
+      const invalid = validateChunkingForm(form)
+      if (invalid) {
+        setError(invalid)
+        return
+      }
     }
     setIsTraining(true)
     setError('')
     try {
+      // Incremental trains reuse the active run's settings on the server.
       const run = await startTrain(id, toTrainInput(form))
       setTrainingRun(run)
       setIsTrainOpen(false)
@@ -265,10 +306,12 @@ export function KnowledgeBaseDetailPage() {
             onClick={() => setIsTrainOpen(true)}
             disabled={!canTrain}
             title={
-              hasSucceededTraining
-                ? 'Training is complete and locked for this knowledge base'
-                : isTrainingInFlight
-                  ? 'Training is already in progress'
+              isTrainingInFlight
+                ? 'Training is already in progress'
+                : !hasUntrainedDocuments
+                  ? documents.length === 0
+                    ? 'Upload documents before training'
+                    : 'All documents are already trained'
                   : undefined
             }
           >
@@ -311,10 +354,13 @@ export function KnowledgeBaseDetailPage() {
             </button>
           </div>
           <p className="create-panel-hint">
-            {form.method === 'semantic'
-              ? 'Splits where neighboring sentences change topic. After a successful train, settings are locked. Vectors always go to Qdrant.'
-              : 'All sizes are in tokens. After a successful train, settings are locked. Vectors always go to Qdrant.'}
+            {isIncrementalTrain
+              ? `Indexes ${untrainedDocuments.length} untrained document${untrainedDocuments.length === 1 ? '' : 's'} with the same chunking settings as the last successful train. Already trained documents are left alone.`
+              : form.method === 'semantic'
+                ? 'Splits where neighboring sentences change topic. Vectors always go to Qdrant.'
+                : 'All sizes are in tokens. Vectors always go to Qdrant.'}
           </p>
+          {isIncrementalTrain ? null : (
           <div className="form-grid">
             <div className="field">
               <label htmlFor="chunking-method">Chunking technique</label>
@@ -414,16 +460,17 @@ export function KnowledgeBaseDetailPage() {
                 Reset to defaults
               </button>
             )}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleTrain()}
-                disabled={isTraining}
-              >
-                {isTraining ? 'Starting…' : 'Start training'}
-              </button>
-            </div>
+          </div>
+          )}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleTrain()}
+              disabled={isTraining}
+            >
+              {isTraining ? 'Starting…' : 'Start training'}
+            </button>
           </div>
         </section>
       )}
@@ -431,25 +478,22 @@ export function KnowledgeBaseDetailPage() {
       <section className="workspace-panel" aria-labelledby="documents-title">
         <h2 id="documents-title">Documents</h2>
         <p>Files added here become the source material for training and chat</p>
+        {documentStrategy && (
+          <div className="document-strategy">
+            <span className="document-strategy-label">Chunking</span>
+            <span className="document-strategy-value">{documentStrategy}</span>
+          </div>
+        )}
         {documents.length === 0 ? (
           <div className="file-placeholder">
             <FileUp aria-hidden="true" />
             No files in this folder yet
           </div>
         ) : (
-          <ul className="document-list">
-            {documents.map((doc) => (
-              <li key={doc.id} className="document-row">
-                <div>
-                  <p className="document-name">{doc.filename}</p>
-                  <p className="document-meta">
-                    {formatCreatedAt(doc.created_at)} · {(doc.size_bytes / 1024).toFixed(1)} KB ·{' '}
-                    {doc.status}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="document-groups">
+            {renderDocumentGroup('Untrained', untrainedDocuments)}
+            {renderDocumentGroup('Trained', trainedDocuments)}
+          </div>
         )}
       </section>
     </main>
