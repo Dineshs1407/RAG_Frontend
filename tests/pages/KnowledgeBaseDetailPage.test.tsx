@@ -43,11 +43,23 @@ const doc: DocumentItem = {
   id: 'd-1',
   knowledge_base_id: 'kb-1',
   filename: 'handbook.pdf',
+  version_id: 'v-1',
+  content_hash: 'sha256:abc',
   content_type: 'application/pdf',
   size_bytes: 2048,
   s3_key: 'kb-1/d-1/handbook.pdf',
   status: 'indexed',
   created_at: '2026-01-15T12:30:00Z',
+}
+
+const untrainedDoc: DocumentItem = {
+  ...doc,
+  id: 'd-2',
+  filename: 'notes.md',
+  version_id: 'v-2',
+  content_hash: 'sha256:def',
+  s3_key: 'kb-1/d-2/notes.md',
+  status: 'uploaded',
 }
 
 function run(overrides: Partial<TrainingRun> = {}): TrainingRun {
@@ -86,24 +98,34 @@ describe('KnowledgeBaseDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getKnowledgeBase).mockResolvedValue(kb)
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue([untrainedDoc])
     vi.mocked(listChatThreads).mockResolvedValue([])
     vi.mocked(getLatestTrainingRun).mockResolvedValue(null)
   })
 
   it('renders folder details and the empty document state', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Product docs' })).toBeInTheDocument()
     expect(screen.getByText('Specs and guides')).toBeInTheDocument()
     expect(screen.getByText('No files in this folder yet')).toBeInTheDocument()
   })
 
-  it('lists uploaded documents with size and status', async () => {
-    vi.mocked(listDocuments).mockResolvedValue([doc])
+  it('lists uploaded documents in trained and untrained groups', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([doc, untrainedDoc])
+    vi.mocked(getLatestTrainingRun).mockResolvedValue(
+      run({ status: 'succeeded', chunking_method: 'recursive', chunk_size: 600, chunk_overlap: 50 }),
+    )
     renderPage()
 
-    expect(await screen.findByText('handbook.pdf')).toBeInTheDocument()
-    expect(screen.getByText(/2\.0 KB · indexed/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Untrained' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Trained' })).toBeInTheDocument()
+    expect(screen.getByText('Chunking')).toBeInTheDocument()
+    expect(screen.getByText('recursive (600/50)')).toBeInTheDocument()
+    expect(screen.getByText('handbook.pdf')).toBeInTheDocument()
+    expect(screen.getByText('notes.md')).toBeInTheDocument()
+    expect(screen.getByText(/2\.0 KB · trained/)).toBeInTheDocument()
+    expect(screen.getByText(/2\.0 KB · untrained/)).toBeInTheDocument()
   })
 
   it('shows a not-found state when the API returns a load error', async () => {
@@ -136,6 +158,7 @@ describe('KnowledgeBaseDetailPage', () => {
   })
 
   it('ignores an upload change event with no files', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
     renderPage()
     await screen.findByText('No files in this folder yet')
 
@@ -146,6 +169,7 @@ describe('KnowledgeBaseDetailPage', () => {
   })
 
   it('shows upload failures', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(uploadDocument).mockRejectedValue(new Error('File too large'))
     renderPage()
     await screen.findByText('No files in this folder yet')
@@ -159,6 +183,7 @@ describe('KnowledgeBaseDetailPage', () => {
   })
 
   it('uses a generic upload message for non-Error failures', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(uploadDocument).mockRejectedValue('bad')
     renderPage()
     await screen.findByText('No files in this folder yet')
@@ -173,6 +198,7 @@ describe('KnowledgeBaseDetailPage', () => {
 
   it('blocks training when overlap is not smaller than chunk size', async () => {
     const user = userEvent.setup()
+    vi.mocked(listDocuments).mockResolvedValue([untrainedDoc])
     renderPage()
     await screen.findByRole('heading', { name: 'Product docs' })
 
@@ -190,6 +216,7 @@ describe('KnowledgeBaseDetailPage', () => {
 
   it('starts training, then polls until it succeeds', async () => {
     const user = userEvent.setup()
+    vi.mocked(listDocuments).mockResolvedValue([untrainedDoc])
     vi.mocked(startTrain).mockResolvedValue(run())
     vi.mocked(getTrainingRun).mockResolvedValue(
       run({ status: 'succeeded', chunk_count: 3, doc_count: 1 }),
@@ -217,7 +244,8 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(listDocuments).toHaveBeenCalledTimes(2)
   })
 
-  it('disables Train after a succeeded run and hides options', async () => {
+  it('disables Train when every document is already trained', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([doc])
     vi.mocked(getLatestTrainingRun).mockResolvedValue(
       run({ status: 'succeeded', chunk_count: 3, doc_count: 1 }),
     )
@@ -226,6 +254,31 @@ describe('KnowledgeBaseDetailPage', () => {
 
     expect(screen.getByRole('button', { name: /^train$/i })).toBeDisabled()
     expect(screen.queryByRole('heading', { name: 'Train knowledge base' })).not.toBeInTheDocument()
+  })
+
+  it('hides chunking settings when every document is untrained', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([untrainedDoc])
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    expect(screen.queryByText('Chunking')).not.toBeInTheDocument()
+    expect(screen.queryByText(/fixed \(512\/50\)/)).not.toBeInTheDocument()
+  })
+
+  it('keeps Train enabled for untrained documents after a succeeded run', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listDocuments).mockResolvedValue([doc, untrainedDoc])
+    vi.mocked(getLatestTrainingRun).mockResolvedValue(
+      run({ status: 'succeeded', chunk_count: 3, doc_count: 1 }),
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    expect(screen.getByRole('button', { name: /^train$/i })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    expect(screen.getByRole('heading', { name: 'Train knowledge base' })).toBeInTheDocument()
+    expect(screen.getByText(/Indexes 1 untrained document/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/chunking technique/i)).not.toBeInTheDocument()
   })
 
   it('sends recursive chunking when selected', async () => {

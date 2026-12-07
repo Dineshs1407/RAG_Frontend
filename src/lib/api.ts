@@ -40,6 +40,8 @@ export type DocumentItem = {
   id: string
   knowledge_base_id: string
   filename: string
+  version_id: string
+  content_hash: string
   content_type: string
   size_bytes: number
   s3_key: string
