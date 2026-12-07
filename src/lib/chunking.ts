@@ -4,12 +4,12 @@ export const PARSERS: { value: DocumentParser; label: string; hint: string }[] =
   {
     value: 'layout_ocr',
     label: 'Layout and OCR',
-    hint: 'Docling finds page regions, then reads text with OCR.',
+    hint: 'Docling finds page regions, reads text with OCR, and describes pictures with SmolVLM.',
   },
   {
-    value: 'granite_vlm',
-    label: 'Granite VLM',
-    hint: 'Granite Docling reads each page image in one pass.',
+    value: 'smol_docling',
+    label: 'SmolDocling',
+    hint: 'SmolDocling reads each page image, then SmolVLM describes the pictures.',
   },
 ]
 

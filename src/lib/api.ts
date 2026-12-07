@@ -49,8 +49,8 @@ export type DocumentItem = {
 
 export type ChunkingMethod = 'fixed' | 'recursive' | 'semantic' | 'hierarchical'
 
-/** layout_ocr is Docling layout plus OCR. granite_vlm is Granite Docling. */
-export type DocumentParser = 'layout_ocr' | 'granite_vlm'
+/** layout_ocr is Docling layout plus OCR. smol_docling is SmolDocling. */
+export type DocumentParser = 'layout_ocr' | 'smol_docling'
 
 /**
  * The settings a run used, as recorded by the backend. Sizes are in tokens,
