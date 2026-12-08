@@ -73,13 +73,13 @@ describe('chunking form', () => {
       vector_store: 'qdrant',
       parser: 'layout_ocr',
     })
-    expect(toTrainInput({ ...hierarchical, parser: 'granite_vlm' })).toEqual({
+    expect(toTrainInput({ ...hierarchical, parser: 'smol_docling' })).toEqual({
       chunking_method: 'hierarchical',
       parent_chunk_tokens: 1500,
       child_chunk_tokens: 300,
       child_overlap_tokens: 60,
       vector_store: 'qdrant',
-      parser: 'granite_vlm',
+      parser: 'smol_docling',
     })
   })
 

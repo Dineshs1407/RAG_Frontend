@@ -87,7 +87,8 @@ export function KnowledgeBaseDetailPage() {
   const hasTrainedDocuments = trainedDocuments.length > 0
   const canTrain = hasUntrainedDocuments && !isTrainingInFlight
   const isIncrementalTrain = hasSucceededTraining && hasUntrainedDocuments
-  const documentStrategy = hasTrainedDocuments && trainingRun ? describeChunkingSettings(trainingRun) : null
+  const documentStrategy =
+    hasTrainedDocuments && trainingRun ? describeChunkingSettings(trainingRun) : null
 
   function documentTrainingLabel(status: DocumentItem['status']): string {
     if (status === 'indexed') return 'trained'
@@ -362,125 +363,125 @@ export function KnowledgeBaseDetailPage() {
                 : 'All sizes are in tokens. Vectors always go to Qdrant.'}
           </p>
           {isIncrementalTrain ? null : (
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="document-parser">Parsing</label>
-              <select
-                id="document-parser"
-                value={form.parser}
-                onChange={(event) =>
-                  updateForm({ parser: event.target.value as ChunkingForm['parser'] })
-                }
-              >
-                {PARSERS.map((parser) => (
-                  <option key={parser.value} value={parser.value}>
-                    {parser.label}
-                  </option>
-                ))}
-              </select>
-              <span className="field-hint">
-                {PARSERS.find((parser) => parser.value === form.parser)?.hint}
-              </span>
-            </div>
-            <div className="field">
-              <label htmlFor="chunking-method">Chunking technique</label>
-              <select
-                id="chunking-method"
-                value={form.method}
-                onChange={(event) => updateForm({ method: event.target.value as ChunkingMethod })}
-              >
-                {CHUNKING_METHODS.map((method) => (
-                  <option key={method.value} value={method.value}>
-                    {method.label}
-                  </option>
-                ))}
-              </select>
-              <span className="field-hint">
-                {CHUNKING_METHODS.find((method) => method.value === form.method)?.hint}
-              </span>
-            </div>
-            <div className="locked-fields">
-              <div className="locked-field">
-                <span className="locked-label">Vector store</span>
-                <span className="locked-value">qdrant</span>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="document-parser">Parsing</label>
+                <select
+                  id="document-parser"
+                  value={form.parser}
+                  onChange={(event) =>
+                    updateForm({ parser: event.target.value as ChunkingForm['parser'] })
+                  }
+                >
+                  {PARSERS.map((parser) => (
+                    <option key={parser.value} value={parser.value}>
+                      {parser.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="field-hint">
+                  {PARSERS.find((parser) => parser.value === form.parser)?.hint}
+                </span>
               </div>
+              <div className="field">
+                <label htmlFor="chunking-method">Chunking technique</label>
+                <select
+                  id="chunking-method"
+                  value={form.method}
+                  onChange={(event) => updateForm({ method: event.target.value as ChunkingMethod })}
+                >
+                  {CHUNKING_METHODS.map((method) => (
+                    <option key={method.value} value={method.value}>
+                      {method.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="field-hint">
+                  {CHUNKING_METHODS.find((method) => method.value === form.method)?.hint}
+                </span>
+              </div>
+              <div className="locked-fields">
+                <div className="locked-field">
+                  <span className="locked-label">Vector store</span>
+                  <span className="locked-value">qdrant</span>
+                </div>
+              </div>
+              {form.method === 'hierarchical' ? (
+                <>
+                  <NumberField
+                    id="parent-tokens"
+                    label="Parent chunk size (tokens)"
+                    value={form.parentTokens}
+                    limit={LIMITS.parentTokens}
+                    hint={`${approxChars(form.parentTokens || 0)} · sections are packed up to this size`}
+                    onChange={(parentTokens) => updateForm({ parentTokens })}
+                  />
+                  <NumberField
+                    id="child-tokens"
+                    label="Child chunk size (tokens)"
+                    value={form.childTokens}
+                    limit={LIMITS.childTokens}
+                    hint={`${approxChars(form.childTokens || 0)} · what is searched`}
+                    onChange={(childTokens) => updateForm({ childTokens })}
+                  />
+                  <NumberField
+                    id="child-overlap-tokens"
+                    label="Child overlap (tokens)"
+                    value={form.childOverlapTokens}
+                    limit={LIMITS.childOverlapTokens}
+                    hint={approxChars(form.childOverlapTokens || 0)}
+                    onChange={(childOverlapTokens) => updateForm({ childOverlapTokens })}
+                  />
+                </>
+              ) : form.method === 'semantic' ? (
+                <>
+                  <NumberField
+                    id="chunk-size"
+                    label="Max words per chunk"
+                    value={form.maxWords}
+                    limit={LIMITS.maxWords}
+                    hint="A chunk is closed before it grows past this many words"
+                    onChange={(maxWords) => updateForm({ maxWords })}
+                  />
+                  <NumberField
+                    id="chunk-overlap"
+                    label="Split percentile"
+                    value={form.percentile}
+                    limit={LIMITS.percentile}
+                    hint="Higher splits only at the biggest topic changes"
+                    onChange={(percentile) => updateForm({ percentile })}
+                  />
+                </>
+              ) : (
+                <>
+                  <NumberField
+                    id="chunk-size"
+                    label="Chunk size (tokens)"
+                    value={form.chunkSize}
+                    limit={LIMITS.chunkSize}
+                    hint={approxChars(form.chunkSize || 0)}
+                    onChange={(chunkSize) => updateForm({ chunkSize })}
+                  />
+                  <NumberField
+                    id="chunk-overlap"
+                    label="Chunk overlap (tokens)"
+                    value={form.chunkOverlap}
+                    limit={LIMITS.chunkOverlap}
+                    hint={approxChars(form.chunkOverlap || 0)}
+                    onChange={(chunkOverlap) => updateForm({ chunkOverlap })}
+                  />
+                </>
+              )}
+              {!isDefaultForm(form) && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-reset"
+                  onClick={() => setForm(resetForm(form))}
+                >
+                  Reset to defaults
+                </button>
+              )}
             </div>
-            {form.method === 'hierarchical' ? (
-              <>
-                <NumberField
-                  id="parent-tokens"
-                  label="Parent chunk size (tokens)"
-                  value={form.parentTokens}
-                  limit={LIMITS.parentTokens}
-                  hint={`${approxChars(form.parentTokens || 0)} · sections are packed up to this size`}
-                  onChange={(parentTokens) => updateForm({ parentTokens })}
-                />
-                <NumberField
-                  id="child-tokens"
-                  label="Child chunk size (tokens)"
-                  value={form.childTokens}
-                  limit={LIMITS.childTokens}
-                  hint={`${approxChars(form.childTokens || 0)} · what is searched`}
-                  onChange={(childTokens) => updateForm({ childTokens })}
-                />
-                <NumberField
-                  id="child-overlap-tokens"
-                  label="Child overlap (tokens)"
-                  value={form.childOverlapTokens}
-                  limit={LIMITS.childOverlapTokens}
-                  hint={approxChars(form.childOverlapTokens || 0)}
-                  onChange={(childOverlapTokens) => updateForm({ childOverlapTokens })}
-                />
-              </>
-            ) : form.method === 'semantic' ? (
-              <>
-                <NumberField
-                  id="chunk-size"
-                  label="Max words per chunk"
-                  value={form.maxWords}
-                  limit={LIMITS.maxWords}
-                  hint="A chunk is closed before it grows past this many words"
-                  onChange={(maxWords) => updateForm({ maxWords })}
-                />
-                <NumberField
-                  id="chunk-overlap"
-                  label="Split percentile"
-                  value={form.percentile}
-                  limit={LIMITS.percentile}
-                  hint="Higher splits only at the biggest topic changes"
-                  onChange={(percentile) => updateForm({ percentile })}
-                />
-              </>
-            ) : (
-              <>
-                <NumberField
-                  id="chunk-size"
-                  label="Chunk size (tokens)"
-                  value={form.chunkSize}
-                  limit={LIMITS.chunkSize}
-                  hint={approxChars(form.chunkSize || 0)}
-                  onChange={(chunkSize) => updateForm({ chunkSize })}
-                />
-                <NumberField
-                  id="chunk-overlap"
-                  label="Chunk overlap (tokens)"
-                  value={form.chunkOverlap}
-                  limit={LIMITS.chunkOverlap}
-                  hint={approxChars(form.chunkOverlap || 0)}
-                  onChange={(chunkOverlap) => updateForm({ chunkOverlap })}
-                />
-              </>
-            )}
-            {!isDefaultForm(form) && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-reset"
-                onClick={() => setForm(resetForm(form))}
-              >
-                Reset to defaults
-              </button>
-            )}
-          </div>
           )}
           <div className="form-actions">
             <button

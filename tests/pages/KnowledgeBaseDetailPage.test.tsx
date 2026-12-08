@@ -114,7 +114,12 @@ describe('KnowledgeBaseDetailPage', () => {
   it('lists uploaded documents in trained and untrained groups', async () => {
     vi.mocked(listDocuments).mockResolvedValue([doc, untrainedDoc])
     vi.mocked(getLatestTrainingRun).mockResolvedValue(
-      run({ status: 'succeeded', chunking_method: 'recursive', chunk_size: 600, chunk_overlap: 50 }),
+      run({
+        status: 'succeeded',
+        chunking_method: 'recursive',
+        chunk_size: 600,
+        chunk_overlap: 50,
+      }),
     )
     renderPage()
 
