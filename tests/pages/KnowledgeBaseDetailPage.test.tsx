@@ -162,6 +162,45 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(await screen.findByText('handbook.pdf')).toBeInTheDocument()
   })
 
+  it('rejects files outside the allowed formats', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
+    renderPage()
+    await screen.findByText('No files in this folder yet')
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'notes.png', { type: 'image/png' })] },
+    })
+
+    expect(uploadDocument).not.toHaveBeenCalled()
+    expect(
+      await screen.findByText('Allowed file types: PDF, DOC, DOCX, TXT, MD'),
+    ).toBeInTheDocument()
+  })
+
+  it('uploads an allowed Word file and skips a disallowed one', async () => {
+    const wordDoc = { ...doc, filename: 'brief.doc', content_type: 'application/msword' }
+    vi.mocked(uploadDocument).mockResolvedValue(wordDoc)
+    vi.mocked(listDocuments).mockResolvedValueOnce([]).mockResolvedValue([wordDoc])
+    renderPage()
+    await screen.findByText('No files in this folder yet')
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const allowed = new File(['hello'], 'brief.doc', { type: 'application/msword' })
+    fireEvent.change(input, {
+      target: {
+        files: [allowed, new File(['x'], 'notes.png', { type: 'image/png' })],
+      },
+    })
+
+    await waitFor(() => expect(uploadDocument).toHaveBeenCalledTimes(1))
+    expect(uploadDocument).toHaveBeenCalledWith('kb-1', allowed)
+    expect(
+      await screen.findByText('Allowed file types: PDF, DOC, DOCX, TXT, MD'),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('brief.doc')).toBeInTheDocument()
+  })
+
   it('ignores an upload change event with no files', async () => {
     vi.mocked(listDocuments).mockResolvedValue([])
     renderPage()

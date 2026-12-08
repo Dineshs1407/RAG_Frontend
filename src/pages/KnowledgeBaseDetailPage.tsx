@@ -31,6 +31,23 @@ import {
   type ChunkingForm,
 } from '../lib/chunking'
 
+const ALLOWED_UPLOAD_EXTENSIONS = ['pdf', 'doc', 'docx', 'txt', 'md']
+const ALLOWED_UPLOAD_MESSAGE = 'Allowed file types: PDF, DOC, DOCX, TXT, MD'
+const UPLOAD_ACCEPT = [
+  ...ALLOWED_UPLOAD_EXTENSIONS.map((extension) => `.${extension}`),
+  'application/pdf',
+  'application/msword',
+  'text/plain',
+  'text/markdown',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+].join(',')
+
+function isAllowedUpload(filename: string): boolean {
+  const dot = filename.lastIndexOf('.')
+  if (dot < 0) return false
+  return ALLOWED_UPLOAD_EXTENSIONS.includes(filename.slice(dot + 1).toLowerCase())
+}
+
 function NumberField({
   id,
   label,
@@ -180,10 +197,17 @@ export function KnowledgeBaseDetailPage() {
 
   async function handleUpload(files: FileList | null) {
     if (!id || !files?.length) return
+    const selected = Array.from(files)
+    const allowed = selected.filter((file) => isAllowedUpload(file.name))
+    const rejectedCount = selected.length - allowed.length
+    setError(rejectedCount > 0 ? ALLOWED_UPLOAD_MESSAGE : '')
+    if (!allowed.length) {
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
     setIsUploading(true)
-    setError('')
     try {
-      for (const file of Array.from(files)) {
+      for (const file of allowed) {
         await uploadDocument(id, file)
       }
       setDocuments(await listDocuments(id))
@@ -298,7 +322,7 @@ export function KnowledgeBaseDetailPage() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.txt,.md,.docx,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept={UPLOAD_ACCEPT}
             hidden
             onChange={(event) => void handleUpload(event.target.files)}
           />
