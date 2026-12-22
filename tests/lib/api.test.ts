@@ -62,7 +62,7 @@ describe('api client', () => {
       chunking_method: 'recursive',
       chunk_size: 512,
       chunk_overlap: 50,
-      vector_store: 'qdrant',
+      vector_store: 'chroma',
     })
     await getTrainingRun('run-1')
     await getLatestTrainingRun('kb-1')

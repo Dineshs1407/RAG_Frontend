@@ -47,7 +47,7 @@ export type TrainingRun = {
   chunking_method: ChunkingMethod
   chunk_size: number
   chunk_overlap: number
-  vector_store: 'qdrant'
+  vector_store: 'chroma' | 'fuseki' | 'qdrant'
   embedding_model: string
   qdrant_collection: string
   doc_count: number
@@ -153,7 +153,7 @@ export function startTrain(
     chunking_method: ChunkingMethod
     chunk_size: number
     chunk_overlap: number
-    vector_store: 'qdrant'
+    vector_store: 'chroma' | 'fuseki'
   },
 ) {
   return request<TrainingRun>(`/knowledge-bases/${knowledgeBaseId}/retrain`, {

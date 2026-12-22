@@ -17,6 +17,8 @@ import {
   type TrainingRun,
 } from '../lib/api'
 
+type VectorStoreChoice = 'chroma' | 'fuseki'
+
 const FIXED_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
 const RECURSIVE_DEFAULTS = { chunkSize: 512, chunkOverlap: 50 }
 const SEMANTIC_DEFAULTS = { chunkSize: 350, chunkOverlap: 90 }
@@ -35,6 +37,7 @@ export function KnowledgeBaseDetailPage() {
 
   const [isTrainOpen, setIsTrainOpen] = useState(false)
   const [chunkingMethod, setChunkingMethod] = useState<ChunkingMethod>('fixed')
+  const [vectorStore, setVectorStore] = useState<VectorStoreChoice>('chroma')
   const [chunkSize, setChunkSize] = useState(FIXED_DEFAULTS.chunkSize)
   const [chunkOverlap, setChunkOverlap] = useState(FIXED_DEFAULTS.chunkOverlap)
   const [trainingRun, setTrainingRun] = useState<TrainingRun | null>(null)
@@ -143,7 +146,7 @@ export function KnowledgeBaseDetailPage() {
         chunking_method: chunkingMethod,
         chunk_size: chunkSize,
         chunk_overlap: chunkOverlap,
-        vector_store: 'qdrant',
+        vector_store: vectorStore,
       })
       setTrainingRun(run)
       setIsTrainOpen(false)
@@ -292,9 +295,11 @@ export function KnowledgeBaseDetailPage() {
             </button>
           </div>
           <p className="create-panel-hint">
-            {chunkingMethod === 'semantic'
-              ? 'Splits where neighboring sentences change topic. Vectors always go to Qdrant.'
-              : 'Size and overlap are in tokens. After a successful train, settings are locked. Vectors always go to Qdrant.'}
+            {vectorStore === 'fuseki'
+              ? 'Builds a knowledge graph in Fuseki. Chat then answers from graph facts and the chunks that mention those entities.'
+              : chunkingMethod === 'semantic'
+                ? 'Splits where neighboring sentences change topic. Vectors are stored in ChromaDB.'
+                : 'Size and overlap are in tokens. After a successful train, settings are locked. Vectors are stored in ChromaDB.'}
           </p>
           <div className="form-grid">
             <div className="field">
@@ -311,11 +316,16 @@ export function KnowledgeBaseDetailPage() {
                 <option value="semantic">semantic</option>
               </select>
             </div>
-            <div className="locked-fields">
-              <div className="locked-field">
-                <span className="locked-label">Vector store</span>
-                <span className="locked-value">qdrant</span>
-              </div>
+            <div className="field">
+              <label htmlFor="vector-store">Vector store</label>
+              <select
+                id="vector-store"
+                value={vectorStore}
+                onChange={(event) => setVectorStore(event.target.value as VectorStoreChoice)}
+              >
+                <option value="chroma">chroma</option>
+                <option value="fuseki">fuseki</option>
+              </select>
             </div>
             <div className="field">
               <label htmlFor="chunk-size">

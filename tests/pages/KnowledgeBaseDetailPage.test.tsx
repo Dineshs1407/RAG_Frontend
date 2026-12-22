@@ -58,7 +58,7 @@ function run(overrides: Partial<TrainingRun> = {}): TrainingRun {
     chunking_method: 'fixed',
     chunk_size: 512,
     chunk_overlap: 50,
-    vector_store: 'qdrant',
+    vector_store: 'chroma',
     embedding_model: 'titan',
     qdrant_collection: 'kb_1',
     doc_count: 0,
@@ -205,7 +205,7 @@ describe('KnowledgeBaseDetailPage', () => {
       chunking_method: 'fixed',
       chunk_size: 512,
       chunk_overlap: 50,
-      vector_store: 'qdrant',
+      vector_store: 'chroma',
     })
 
     expect(
@@ -227,6 +227,24 @@ describe('KnowledgeBaseDetailPage', () => {
     expect(screen.queryByRole('heading', { name: 'Train knowledge base' })).not.toBeInTheDocument()
   })
 
+  it('sends fuseki when graph training is selected', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startTrain).mockResolvedValue(run({ vector_store: 'fuseki' }))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Product docs' })
+
+    await user.click(screen.getByRole('button', { name: /^train$/i }))
+    await user.selectOptions(screen.getByLabelText(/vector store/i), 'fuseki')
+    await user.click(screen.getByRole('button', { name: 'Start training' }))
+
+    expect(startTrain).toHaveBeenCalledWith('kb-1', {
+      chunking_method: 'fixed',
+      chunk_size: 512,
+      chunk_overlap: 50,
+      vector_store: 'fuseki',
+    })
+  })
+
   it('sends recursive chunking when selected', async () => {
     const user = userEvent.setup()
     vi.mocked(startTrain).mockResolvedValue(run({ chunking_method: 'recursive' }))
@@ -242,7 +260,7 @@ describe('KnowledgeBaseDetailPage', () => {
       chunking_method: 'recursive',
       chunk_size: 512,
       chunk_overlap: 50,
-      vector_store: 'qdrant',
+      vector_store: 'chroma',
     })
   })
 
